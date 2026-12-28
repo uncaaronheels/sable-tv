@@ -1,0 +1,37 @@
+name: Shield APK
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+      - run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
+      - run: bash gradlew :app:assembleDebug --stacktrace
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Sable-Sports-Shield
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+      - run: bash gradlew :app:testDebugUnitTest --stacktrace
+      - name: Save unit test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Shield-test-results
+          path: |
+            app/build/reports/tests/testDebugUnitTest/
+            app/build/test-results/testDebugUnitTest/
+          if-no-files-found: ignore

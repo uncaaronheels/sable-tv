@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Sable Remote</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;max-width:550px;background:linear-gradient(165deg,#163554,transparent 380px),#080f1b;color:#f5f9ff;font:16px/1.45 system-ui;min-height:100vh;padding:32px 18px 80px;color-scheme:dark}
+header,form,.row,nav{display:flex;align-items:center;gap:8px}header,.row{justify-content:space-between}header{font-weight:700;letter-spacing:-.6px;font-size:21px}
+svg{vertical-align:middle;margin-right:8px}small,b,p{display:block;color:#afc5dd;font-size:14px}b{letter-spacing:1px;color:#81d9ff;font-size:12px}h1{font-size:30px;letter-spacing:-1px;margin:30px 0 8px}h2{font-size:20px;margin-top:26px}
+input,button,select{font:inherit;padding:12px;border:1px solid #304863;border-radius:13px;background:#14263d;color:inherit}button{cursor:pointer;font-weight:600}button:disabled{opacity:.55}input{flex:1;min-width:0;background:#091523}
+.primary{background:#92deff;color:#082137;border:0}nav{margin:14px 0;flex-wrap:wrap}nav button,.quiet,select{font-size:14px;padding:10px}.quiet{background:none;color:#bcd6ec}article,#pair{border:1px solid #263c55;background:#101e31;border-radius:18px;padding:16px;margin:12px 0}article strong{display:block;margin:6px 0}article button{width:100%;margin-top:12px}label{display:block;margin:16px 0}input[type=checkbox]{accent-color:#92deff;transform:scale(1.25);margin-right:10px}#notice:not(:empty){position:sticky;top:10px;background:#193958;padding:14px;border-radius:14px;z-index:2;box-shadow:0 3px 24px #0006}#notice.bad{background:#672f3a}#pair[hidden],[hidden]{display:none}
+</style>
+<header><span><svg width="34" height="26" viewBox="0 0 34 26" fill="none" stroke="#9fe4ff" stroke-width="3"><path d="M2 23 14 4l12 19H8l6-9 4 6M20 10l4-5 9 17"/></svg>Sable Remote</span><small id="link">Connecting…</small></header>
+<div id="notice" role="status"></div>
+<section id="pair" hidden><b>SHIELD TV</b><h1>Pair your iPhone</h1><p>Open iPhone recorder pairing in Sable One settings. Enter the six digits shown on your TV.</p>
+<form id="connect"><input id="code" aria-label="Pairing code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required placeholder="000000"><button class="primary">Pair</button></form><p>Pairing replaces the previous Safari remote.</p></section>
+<main hidden id="home"><h1>Find a broadcast</h1><small id="dest"></small>
+<nav><button>Panthers</button><button>Steelers</button><button>NFL Football</button></nav>
+<form id="search"><input type="search" aria-label="Search guide" required minlength="2" maxlength="80" id="q" placeholder="Team, show or channel"><button class="primary">Search</button></form>
+<div id="options" hidden><label><input id="extra" type="checkbox">End 60 min after the listing</label><small>Otherwise use your Shield’s padding. Live games start from now.</small></div>
+<div id="results"></div>
+<div class="row"><h2>Recording activity</h2><button class="quiet" id="refresh">Refresh</button></div>
+<div id="jobs"></div><button class="quiet" id="forget">Unpair this phone</button></main>
+<script>
+const $=id=>document.getElementById(id)
+let token=localStorage.sableRemote||'',busy=false
+function paired(ok){$('pair').hidden=ok;$('home').hidden=!ok;if(!ok){token='';localStorage.removeItem('sableRemote');$('link').textContent='Not paired';$('jobs').replaceChildren();$('results').replaceChildren();$('options').hidden=true}}
+function note(msg,bad=false){$('notice').textContent=msg;$('notice').className=bad?'bad':''}
+async function request(op,data={}){
+ const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),25000)
+ try{
+ const r=await fetch('/remote',{method:'POST',signal:ctrl.signal,headers:{'X-Sable':'1','Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},body:JSON.stringify({op,...data})})
+ if(r.status===401)paired(false)
+ return await r.json()
+ }catch(e){$('link').textContent='Unreachable';throw Error('No confirmation from Shield. Check Tailscale and refresh activity before retrying.')}
+ finally{clearTimeout(timer)}
+}
+async function api(op,data){const x=await request(op,data);if(x.error)throw Error(x.error);return x}
+async function work(fn,quiet=false){
+ if(busy)return
+ busy=true
+ if(!quiet)note('')
+ document.querySelectorAll('button').forEach(b=>b.disabled=true)
+ try{await fn()}catch(e){note(e.message,true)}finally{busy=false;document.querySelectorAll('button').forEach(b=>b.disabled=false)}
+}
+function el(parent,tag,text){const n=document.createElement(tag);n.textContent=text||'';parent.append(n);return n}
+const when=t=>new Date(t).toLocaleString([],{weekday:'short',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})
+const clock=t=>new Date(t).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})
+async function refresh(){
+ const x=await api('status');paired(true);$('link').textContent='● Connected'
+ $('dest').textContent=(x.destination==='NAS'?'NAS':'Shield')+'  ·  '+x.channels+' channels  ·  Phone local time'
+ const list=$('jobs');list.replaceChildren()
+ if(!x.jobs.length)el(list,'p','No recordings yet.')
+ for(const j of x.jobs){const a=el(list,'article');el(a,'b',j.status+(j.conflict?' · CONFLICT':''));el(a,'strong',j.title);el(a,'small',j.channel+' · '+when(j.start)+' – '+clock(j.end))}
+}
+async function search(){
+ const q=$('q').value.trim(),list=$('results')
+ list.replaceChildren();$('options').hidden=true;note('Searching your Shield…')
+ const {rows}=await api('search',{q});note('')
+ $('options').hidden=!rows.some(r=>r.title)
+ if(!rows.length)el(list,'p','No match in the loaded guide. Try NFL Football or search a station to record now.')
+ for(const r of rows){
+ const a=el(list,'article'),live=r.start<=Date.now(),manual=!r.title
+ el(a,'b',manual?'CHANNEL · '+r.channel:(r.replay?'REPLAY · ':live?'LIVE NOW · ':'')+r.channel)
+ let duration
+ if(manual){duration=el(a,'select');duration.setAttribute('aria-label','Recording duration');for(const m of [5,30,60,120,180,240,300])el(duration,'option',m+' minutes').value=m;duration.value=240}
+ else{el(a,'strong',r.title);el(a,'small',when(r.start)+' – '+clock(r.end));if(r.detail)el(a,'p',r.detail)}
+ const btn=el(a,'button',manual||live?'Record now':'Schedule recording');btn.className='primary'
+ btn.onclick=()=>work(async()=>{
+ const minutes=manual?Number(duration.value):0,extra=!manual&&$('extra').checked
+ if(!confirm('Record '+(r.title||r.channel)+' on '+r.channel+'?\n'+(manual?minutes+' minutes starting now':when(r.start)+' · '+(extra?'60 min extra':'Shield padding'))+'\n'+$('dest').textContent.split('  ·')[0]))return
+ const saved=await api('record',{id:r.id,minutes,extra})
+ a.remove();note('Shield saved '+saved.title+' through '+when(saved.end)+'. Check activity for recording status.');await refresh()
+ })
+ }
+}
+$('connect').onsubmit=e=>{e.preventDefault();work(async()=>{const r=await api('pair',{code:$('code').value});localStorage.sableRemote=token=r.token;$('code').value='';paired(true);await refresh()})}
+$('search').onsubmit=e=>{e.preventDefault();work(search)}
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{$('q').value=b.textContent;$('extra').checked=true;work(search)})
+$('refresh').onclick=()=>work(refresh)
+$('forget').onclick=()=>work(async()=>{if(confirm('Remove Safari access? You will need a new code.')){await api('forget');paired(false)}})
+paired(!!token);if(token)work(refresh)
+setInterval(()=>{if(token&&!document.hidden)work(refresh,true)},30000)
+</script></html>
