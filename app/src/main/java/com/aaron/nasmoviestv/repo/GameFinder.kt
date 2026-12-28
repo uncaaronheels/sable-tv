@@ -92,7 +92,7 @@ class GameFinder(private val app: NASMoviesApp) {
             var conflicts = 0
             var count = 0
             for (feeds in groups) {
-                ensureActive()
+                currentCoroutineContext().ensureActive()
                 val first = feeds.first()
                 val game = first.game
                 if (game.league == SportsLeague.OTHER || !SportsRepository.isFavoriteGame(game, selected, repo.teams.value)) continue
