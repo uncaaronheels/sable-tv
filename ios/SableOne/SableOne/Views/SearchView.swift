@@ -20,7 +20,9 @@ struct SearchView: View {
                             } label: {
                                 VStack(alignment: .leading) {
                                     Text(hit.programme.title)
-                                    Text(hit.channel.name).font(.caption).foregroundStyle(SableTheme.muted)
+                                    Text(hit.channel.name + " · " + hit.programme.start.formatted(date: .abbreviated, time: .shortened))
+                                        .font(.caption)
+                                        .foregroundStyle(SableTheme.muted)
                                 }
                             }
                         }
@@ -46,11 +48,14 @@ struct SearchView: View {
     }
 
     private var guideHits: [(id: String, channel: LiveChannel, programme: EpgProgramme)] {
-        model.channels.flatMap { channel in
-            model.programmes(for: channel)
-                .filter { $0.title.localizedCaseInsensitiveContains(query) }
-                .prefix(2)
-                .map { (id: $0.id + channel.key, channel: channel, programme: $0) }
+        var hits: [(id: String, channel: LiveChannel, programme: EpgProgramme)] = []
+        let needle = query
+        for channel in model.channels {
+            for programme in model.programmes(for: channel) where programme.title.localizedCaseInsensitiveContains(needle) {
+                hits.append((id: programme.id + channel.key, channel: channel, programme: programme))
+                if hits.count >= 40 { return hits }
+            }
         }
+        return hits
     }
 }

@@ -86,7 +86,7 @@ enum XtreamParsing {
     }
 
     static func channels(account: XtreamAccount, playlistID: String, categories: [XtreamCategory], streams: [XtreamStream], allowedFormats: [String]? = nil) -> [LiveChannel] {
-        let groups = Dictionary(uniqueKeysWithValues: categories.map { ($0.id, $0.name) })
+        let groups = Dictionary(categories.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
         let formats = allowedFormats ?? ["ts", "m3u8"]
         let hlsOK = formats.isEmpty || formats.contains("m3u8")
         var used = Set<String>()
