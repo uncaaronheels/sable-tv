@@ -48,7 +48,7 @@ targets:
         CFBundleShortVersionString: "2.2.1"
         CFBundleVersion: "1"
         UILaunchScreen:
-          UIImageName: Welcome
+          UIImageName: LaunchLogo
           UIColorName: LaunchBackground
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait

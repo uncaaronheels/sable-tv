@@ -53,10 +53,12 @@ struct WelcomeView: View {
     var body: some View {
         VStack(spacing: 24) {
             Spacer()
-            Image("Welcome")
+            Image("LaunchLogo")
                 .resizable()
                 .scaledToFit()
-                .padding(.horizontal, 28)
+                .frame(maxWidth: 280)
+                .padding(.horizontal, 36)
+                .accessibilityLabel("Sable One")
             Text("Live TV, your library, and Shield recordings on iPhone.")
                 .multilineTextAlignment(.center)
                 .foregroundStyle(SableTheme.muted)
