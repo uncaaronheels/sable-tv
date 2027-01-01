@@ -1,6 +1,6 @@
 # Sable One for iPhone
 
-Native iPhone app for Sable One 2.2.1. It plays live TV from a playlist you add, movies and shows from your NAS or Xtream library, sports listings, and Shield recorder pairing.
+Native iPhone app for Sable One 2.3.0. It plays live TV from a playlist you add, shows a guide of upcoming programmes, movies and shows from your NAS or Xtream library, sports listings linked to the channel carrying each game, and Shield recorder pairing.
 
 This is a personal client for sources you already have. It does not search torrent indexes or resolve magnet links.
 

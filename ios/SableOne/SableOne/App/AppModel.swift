@@ -14,13 +14,19 @@ final class AppModel: ObservableObject {
     @Published var resume: [ResumePoint] = []
     @Published var shield: ShieldPairing?
     @Published var loadingLive = false
+    @Published var loadingGuide = false
     @Published var loadingLibrary = false
+    @Published var channelGroups: [String] = []
+    @Published var sportsChannels: [LiveChannel] = []
     @Published var statusMessage = ""
     @Published var errorMessage = ""
     @Published var player: PlayRequest?
     @Published var selectedTab: AppTab = .live
 
     var xtreamAccounts: [String: XtreamAccount] = [:]
+    private var nowByChannel: [String: EpgProgramme] = [:]
+    private var nextByChannel: [String: EpgProgramme] = [:]
+    private var clockTask: Task<Void, Never>?
 
     init() {
         playlists = DiskStore.load([PlaylistSource].self, name: "playlists.json") ?? []
@@ -38,6 +44,11 @@ final class AppModel: ObservableObject {
                 xtreamAccounts[playlist.id] = XtreamAccount(server: server, username: username, password: password, allowInsecureConnection: playlist.allowInsecureConnection)
             }
         }
+        startGuideClock()
+    }
+
+    deinit {
+        clockTask?.cancel()
     }
 
     var hasSources: Bool { !playlists.isEmpty || !nasSources.isEmpty }
@@ -100,17 +111,19 @@ final class AppModel: ObservableObject {
 
     func refreshAll() async {
         await refreshLive()
-        await refreshVOD()
-        await refreshLibrary()
+        async let vod: Void = refreshVOD()
+        async let library: Void = refreshLibrary()
+        _ = await (vod, library)
     }
 
     func refreshLive() async {
         loadingLive = true
+        loadingGuide = false
         errorMessage = ""
-        defer { loadingLive = false }
         var loaded: [LiveChannel] = []
-        var epgChannels: [EpgChannel] = []
-        var epgProgrammes: [EpgProgramme] = []
+        var guideURLs: [String] = []
+        var demoProgrammes: [EpgProgramme] = []
+        var demoChannels: [EpgChannel] = []
         let now = Date()
 
         for playlist in playlists where playlist.enabled {
@@ -119,22 +132,24 @@ final class AppModel: ObservableObject {
                 case .demo:
                     if let url = Bundle.main.url(forResource: "demo", withExtension: "m3u") {
                         let text = try String(contentsOf: url, encoding: .utf8)
-                        loaded += M3UParser.parse(text, playlistID: playlist.id).channels
-                        epgProgrammes += DemoGuide.programmes(now: now)
-                        epgChannels += DemoGuide.channels()
+                        let playlistID = playlist.id
+                        loaded += await Task.detached(priority: .userInitiated) {
+                            M3UParser.parse(text, playlistID: playlistID).channels
+                        }.value
+                        demoProgrammes += DemoGuide.programmes(now: now)
+                        demoChannels += DemoGuide.channels()
                     }
                 case .m3uURL:
                     guard let link = playlist.m3uURL, !link.isEmpty else { continue }
                     statusMessage = "Loading \(playlist.name)…"
                     let text = try await HTTPClient.text(from: link)
-                    let parsed = M3UParser.parse(text, playlistID: playlist.id)
+                    let playlistID = playlist.id
+                    let parsed = await Task.detached(priority: .userInitiated) {
+                        M3UParser.parse(text, playlistID: playlistID)
+                    }.value
                     loaded += parsed.channels
-                    let guides = playlist.epgURLs + parsed.epgURLs
-                    for guide in guides {
-                        if let parsedGuide = try? await loadGuide(guide, now: now) {
-                            epgChannels += parsedGuide.channels
-                            epgProgrammes += parsedGuide.programmes
-                        }
+                    for guide in playlist.epgURLs + parsed.epgURLs where !guideURLs.contains(guide) {
+                        guideURLs.append(guide)
                     }
                 case .xtream:
                     guard let account = xtreamAccounts[playlist.id] else { continue }
@@ -144,21 +159,42 @@ final class AppModel: ObservableObject {
                     if auth.auth == 0 { throw HTTPStatusError(code: 401) }
                     async let catsJSON = HTTPClient.text(from: account.apiURL(action: "get_live_categories"))
                     async let streamsJSON = HTTPClient.text(from: account.apiURL(action: "get_live_streams"))
-                    let cats = XtreamParsing.categories(try await catsJSON)
-                    let streams = try XtreamParsing.streams(try await streamsJSON)
-                    loaded += XtreamParsing.channels(account: account, playlistID: playlist.id, categories: cats, streams: streams, allowedFormats: auth.allowedOutputFormats)
-                    if let parsedGuide = try? await loadGuide(account.epgURL, now: now) {
-                        epgChannels += parsedGuide.channels
-                        epgProgrammes += parsedGuide.programmes
-                    }
+                    let categoriesJSON = try await catsJSON
+                    let liveJSON = try await streamsJSON
+                    let playlistID = playlist.id
+                    let built = try await Task.detached(priority: .userInitiated) {
+                        let cats = XtreamParsing.categories(categoriesJSON)
+                        let streams = try XtreamParsing.streams(liveJSON)
+                        return XtreamParsing.channels(account: account, playlistID: playlistID, categories: cats, streams: streams, allowedFormats: auth.allowedOutputFormats)
+                    }.value
+                    loaded += built
+                    if !guideURLs.contains(account.epgURL) { guideURLs.append(account.epgURL) }
                 }
             } catch {
                 errorMessage = error.localizedDescription
             }
         }
 
-        channels = loaded
-        programmesByChannel = mapProgrammes(channels: loaded, epgChannels: epgChannels, programmes: epgProgrammes)
+        publishChannels(loaded)
+        programmesByChannel = [:]
+        rebuildNowNext(at: Date())
+        loadingLive = false
+        statusMessage = channels.isEmpty ? "" : "\(channels.count) channels"
+
+        loadingGuide = true
+        defer { loadingGuide = false }
+        var epgChannels = demoChannels
+        var epgProgrammes = demoProgrammes
+        for guide in guideURLs {
+            statusMessage = "Loading guide…"
+            if let parsedGuide = try? await loadGuide(guide, now: now) {
+                epgChannels += parsedGuide.channels
+                epgProgrammes += parsedGuide.programmes
+            }
+        }
+        let mapped = await mapProgrammes(channels: loaded, epgChannels: epgChannels, programmes: epgProgrammes)
+        programmesByChannel = mapped
+        rebuildNowNext(at: Date())
         statusMessage = channels.isEmpty ? "" : "\(channels.count) channels"
     }
 
@@ -168,10 +204,16 @@ final class AppModel: ObservableObject {
         for playlist in playlists where playlist.enabled && playlist.kind == .xtream {
             guard let account = xtreamAccounts[playlist.id] else { continue }
             if let json = try? await HTTPClient.text(from: account.apiURL(action: "get_vod_streams")) {
-                loadedMovies += XtreamParsing.movies(json, playlistId: playlist.id)
+                let playlistID = playlist.id
+                loadedMovies += await Task.detached(priority: .utility) {
+                    XtreamParsing.movies(json, playlistId: playlistID)
+                }.value
             }
             if let json = try? await HTTPClient.text(from: account.apiURL(action: "get_series")) {
-                loadedSeries += XtreamParsing.series(json, playlistId: playlist.id)
+                let playlistID = playlist.id
+                loadedSeries += await Task.detached(priority: .utility) {
+                    XtreamParsing.series(json, playlistId: playlistID)
+                }.value
             }
         }
         movies = loadedMovies
@@ -198,11 +240,26 @@ final class AppModel: ObservableObject {
     }
 
     func nowPlaying(for channel: LiveChannel, at date: Date = Date()) -> EpgProgramme? {
-        programmes(for: channel).first { $0.isLive(now: date) }
+        if abs(date.timeIntervalSinceNow) < 2 { return nowByChannel[channel.key] }
+        return programmes(for: channel).first { $0.isLive(now: date) }
     }
 
     func nextPlaying(for channel: LiveChannel, at date: Date = Date()) -> EpgProgramme? {
-        programmes(for: channel).first { $0.start > date }
+        if abs(date.timeIntervalSinceNow) < 2 { return nextByChannel[channel.key] }
+        return programmes(for: channel).first { $0.start > date }
+    }
+
+    func programmes(for channel: LiveChannel, on day: Date) -> [EpgProgramme] {
+        let calendar = Calendar.current
+        let start = calendar.startOfDay(for: day)
+        let end = calendar.date(byAdding: .day, value: 1, to: start) ?? start.addingTimeInterval(86_400)
+        return programmes(for: channel).filter { $0.end > start && $0.start < end }
+    }
+
+    func guideDays(limit: Int = 7) -> [Date] {
+        let calendar = Calendar.current
+        let today = calendar.startOfDay(for: Date())
+        return (0..<limit).compactMap { calendar.date(byAdding: .day, value: $0, to: today) }
     }
 
     func play(channel: LiveChannel) {
@@ -308,27 +365,67 @@ final class AppModel: ObservableObject {
 
     private func loadGuide(_ url: String, now: Date) async throws -> (channels: [EpgChannel], programmes: [EpgProgramme]) {
         let data = try await HTTPClient.data(from: url)
-        let parser = XmlTvParser()
-        parser.keepFrom = now.addingTimeInterval(-2 * 3600)
-        parser.keepUntil = now.addingTimeInterval(36 * 3600)
-        try parser.parse(data)
-        return (parser.channels, parser.programmes)
+        return try await Task.detached(priority: .userInitiated) {
+            let parser = XmlTvParser()
+            parser.keepFrom = now.addingTimeInterval(-2 * 3600)
+            parser.keepUntil = now.addingTimeInterval(7 * 24 * 3600)
+            try parser.parse(data)
+            return (parser.channels, parser.programmes)
+        }.value
     }
 
-    private func mapProgrammes(channels: [LiveChannel], epgChannels: [EpgChannel], programmes: [EpgProgramme]) -> [String: [EpgProgramme]] {
-        let index = EpgIndex()
-        epgChannels.forEach(index.add)
-        var byEpg: [String: [EpgProgramme]] = [:]
-        for programme in programmes {
-            byEpg[programme.channelID.lowercased(), default: []].append(programme)
+    private func mapProgrammes(channels: [LiveChannel], epgChannels: [EpgChannel], programmes: [EpgProgramme]) async -> [String: [EpgProgramme]] {
+        await Task.detached(priority: .userInitiated) {
+            let index = EpgIndex()
+            epgChannels.forEach(index.add)
+            var byEpg: [String: [EpgProgramme]] = [:]
+            for programme in programmes {
+                byEpg[programme.channelID.lowercased(), default: []].append(programme)
+            }
+            var mapped: [String: [EpgProgramme]] = [:]
+            for channel in channels {
+                if let epgID = ChannelMapper.epgID(channel, index: index) {
+                    mapped[channel.key] = (byEpg[epgID] ?? []).sorted { $0.start < $1.start }
+                }
+            }
+            return mapped
+        }.value
+    }
+
+    private func publishChannels(_ loaded: [LiveChannel]) {
+        channels = loaded
+        channelGroups = Array(Set(loaded.compactMap(\.group))).sorted()
+        sportsChannels = loaded.filter { channel in
+            SportsLeague.classify((channel.group ?? "") + " " + channel.name) != .other || ChannelCategories.isSports(channel.group ?? channel.name)
         }
-        var mapped: [String: [EpgProgramme]] = [:]
-        for channel in channels {
-            if let epgID = ChannelMapper.epgID(channel, index: index) {
-                mapped[channel.key] = (byEpg[epgID] ?? []).sorted { $0.start < $1.start }
+    }
+
+    private func rebuildNowNext(at date: Date) {
+        var now: [String: EpgProgramme] = [:]
+        var next: [String: EpgProgramme] = [:]
+        now.reserveCapacity(programmesByChannel.count)
+        next.reserveCapacity(programmesByChannel.count)
+        for (key, programmes) in programmesByChannel {
+            if let current = programmes.first(where: { $0.isLive(now: date) }) {
+                now[key] = current
+            }
+            if let upcoming = programmes.first(where: { $0.start > date }) {
+                next[key] = upcoming
             }
         }
-        return mapped
+        nowByChannel = now
+        nextByChannel = next
+    }
+
+    private func startGuideClock() {
+        clockTask?.cancel()
+        clockTask = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 30_000_000_000)
+                guard !Task.isCancelled else { return }
+                self?.rebuildNowNext(at: Date())
+            }
+        }
     }
 }
 
@@ -354,7 +451,8 @@ enum DemoGuide {
         ]
         var out: [EpgProgramme] = []
         for (channel, names) in titles {
-            for (offset, title) in names.enumerated() {
+            for offset in 0..<48 {
+                let title = names[offset % names.count]
                 let slot = start.addingTimeInterval(TimeInterval(offset * 3600))
                 out.append(
                     EpgProgramme(

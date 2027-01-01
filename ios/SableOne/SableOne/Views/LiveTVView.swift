@@ -4,10 +4,7 @@ struct LiveTVView: View {
     @EnvironmentObject private var model: AppModel
     @State private var query = ""
     @State private var group: String?
-
-    private var groups: [String] {
-        Array(Set(model.channels.compactMap(\.group))).sorted()
-    }
+    @State private var showGuide = false
 
     private var filtered: [LiveChannel] {
         model.channels.filter { channel in
@@ -20,13 +17,44 @@ struct LiveTVView: View {
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
+                Picker("Live TV", selection: $showGuide) {
+                    Text("Channels").tag(false)
+                    Text("Guide").tag(true)
+                }
+                .pickerStyle(.segmented)
+                .padding(.horizontal)
+                .padding(.top, 8)
+                if showGuide {
+                    GuideView()
+                } else {
+                    channelList
+                }
+            }
+            .background(SableBackground())
+            .navigationTitle(showGuide ? "Guide" : "Live TV")
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button {
+                        Task { await model.refreshLive() }
+                    } label: {
+                        Image(systemName: "arrow.clockwise")
+                    }
+                }
+            }
+        }
+    }
+
+    private var channelList: some View {
+        VStack(spacing: 0) {
                 if model.loadingLive {
-                    ProgressView("Loading guide…").padding()
+                    ProgressView("Loading channels…").padding()
+                } else if model.loadingGuide {
+                    ProgressView("Loading guide…").padding(.vertical, 6)
                 }
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack {
                         chip("All", selected: group == nil) { group = nil }
-                        ForEach(groups, id: \.self) { name in
+                        ForEach(model.channelGroups, id: \.self) { name in
                             chip(name, selected: group == name) { group = name }
                         }
                     }
@@ -52,19 +80,7 @@ struct LiveTVView: View {
                 .listStyle(.plain)
                 .contentMargins(.bottom, 24, for: .scrollContent)
                 .refreshable { await model.refreshLive() }
-            }
-            .background(SableBackground())
-            .navigationTitle("Live TV")
-            .searchable(text: $query, prompt: "Channel or show")
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button {
-                        Task { await model.refreshLive() }
-                    } label: {
-                        Image(systemName: "arrow.clockwise")
-                    }
-                }
-            }
+                .searchable(text: $query, prompt: "Channel or show")
         }
     }
 

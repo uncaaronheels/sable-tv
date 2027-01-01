@@ -370,9 +370,15 @@ struct ScoreboardGame: Identifiable, Hashable {
     var start: Date?
     var home: String
     var away: String
+    var homeShort: String
+    var awayShort: String
+    var homeAbbr: String
+    var awayAbbr: String
     var homeScore: String
     var awayScore: String
+    var broadcasts: [String]
     var isLive: Bool
+    var isFinished: Bool
 }
 
 struct ShieldJob: Identifiable, Hashable {

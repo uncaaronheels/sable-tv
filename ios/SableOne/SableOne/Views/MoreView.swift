@@ -35,7 +35,7 @@ struct MoreView: View {
                 }
                 Section("About") {
                     LabeledContent("App", value: "Sable One")
-                    LabeledContent("Version", value: "2.2.1")
+                    LabeledContent("Version", value: "2.3.0")
                     Text("Playlists, NAS files, and Shield recordings stay on your network. Add only sources you are allowed to use.")
                         .font(.footnote)
                         .foregroundStyle(SableTheme.muted)

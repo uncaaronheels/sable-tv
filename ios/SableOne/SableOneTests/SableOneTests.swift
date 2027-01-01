@@ -128,4 +128,60 @@ final class SableOneTests: XCTestCase {
         check("the_office_2x05.avi", "The Office", nil, "S02E05")
         check("1917.2019.1080p.mkv", "1917", 2019)
     }
+
+    func testESPNDateWithoutSeconds() {
+        XCTAssertEqual(ESPNDate.parse("2027-01-03T01:00Z"), ISO8601DateFormatter().date(from: "2027-01-03T01:00:00Z"))
+    }
+
+    func testFutureGameLinksToNamedChannelAndGuideListing() {
+        let start = ISO8601DateFormatter().date(from: "2027-01-03T01:00:00Z")!
+        let game = ScoreboardGame(
+            id: "1",
+            league: .nfl,
+            name: "Kansas City Chiefs at Los Angeles Chargers",
+            shortName: "KC @ LAC",
+            status: "Scheduled",
+            start: start,
+            home: "Los Angeles Chargers",
+            away: "Kansas City Chiefs",
+            homeShort: "Chargers",
+            awayShort: "Chiefs",
+            homeAbbr: "LAC",
+            awayAbbr: "KC",
+            homeScore: "0",
+            awayScore: "0",
+            broadcasts: ["Peacock"],
+            isLive: false,
+            isFinished: false
+        )
+        let named = LiveChannel(key: "p|game", playlistID: "p", name: "NFL: Chiefs vs Chargers", tvgID: nil, tvgName: nil, logo: nil, group: "NFL", number: nil, streamURL: "http://example/1", hlsURL: nil, userAgent: nil, referrer: nil, sortIndex: 0)
+        let listed = LiveChannel(key: "p|peacock", playlistID: "p", name: "Peacock Sports", tvgID: "peacock", tvgName: nil, logo: nil, group: "Sports", number: nil, streamURL: "http://example/2", hlsURL: nil, userAgent: nil, referrer: nil, sortIndex: 1)
+        let other = LiveChannel(key: "p|espn", playlistID: "p", name: "ESPN", tvgID: "espn", tvgName: nil, logo: nil, group: "Sports", number: nil, streamURL: "http://example/3", hlsURL: nil, userAgent: nil, referrer: nil, sortIndex: 2)
+        let programme = EpgProgramme(
+            channelID: "peacock",
+            start: start.addingTimeInterval(-15 * 60),
+            stop: start.addingTimeInterval(3 * 3600),
+            title: "NFL: Chiefs at Chargers",
+            subtitle: nil,
+            desc: nil,
+            categories: ["Football"],
+            season: nil,
+            episode: nil,
+            episodeLabel: nil,
+            isNew: true,
+            previouslyShown: false,
+            icon: nil
+        )
+        let matches = SportsStore.matchingChannels(for: game, channels: [named, listed, other], programmes: [listed.key: [programme]])
+        XCTAssertEqual(matches.map(\.channel.name), ["NFL: Chiefs vs Chargers", "Peacock Sports"])
+        XCTAssertEqual(matches.last?.programme?.title, "NFL: Chiefs at Chargers")
+        XCTAssertFalse(matches.contains { $0.channel.name == "ESPN" })
+    }
+
+    func testDemoGuideKeepsFutureShows() {
+        let now = ISO8601DateFormatter().date(from: "2027-01-01T18:00:00Z")!
+        let programmes = DemoGuide.programmes(now: now)
+        XCTAssertTrue(programmes.contains { $0.start > now.addingTimeInterval(20 * 3600) })
+        XCTAssertGreaterThan(programmes.filter { $0.channelID == "demo.bipbop" }.count, 3)
+    }
 }
