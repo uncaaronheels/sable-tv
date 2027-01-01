@@ -50,6 +50,7 @@ struct LiveTVView: View {
                     }
                 }
                 .listStyle(.plain)
+                .contentMargins(.bottom, 24, for: .scrollContent)
                 .refreshable { await model.refreshLive() }
             }
             .background(SableBackground())

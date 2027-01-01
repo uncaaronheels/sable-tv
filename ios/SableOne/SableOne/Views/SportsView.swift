@@ -54,7 +54,9 @@ struct SportsView: View {
                         }
                     }
                 }
+                .listStyle(.plain)
                 .scrollContentBackground(.hidden)
+                .contentMargins(.bottom, 24, for: .scrollContent)
             }
             .background(SableBackground())
             .navigationTitle("Sports")
