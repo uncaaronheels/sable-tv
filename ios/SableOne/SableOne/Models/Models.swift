@@ -150,7 +150,10 @@ struct XtreamAccount: Hashable {
     }
 
     static func pathEscape(_ s: String) -> String {
-        s.addingPercentEncoding(withAllowedCharacters: CharacterSet.urlPathAllowed.subtracting(CharacterSet(charactersIn: "/"))) ?? s
+        // Match Android URLEncoder path segments: encode reserved characters such as @.
+        var allowed = CharacterSet.alphanumerics
+        allowed.insert(charactersIn: "-._*")
+        return s.addingPercentEncoding(withAllowedCharacters: allowed) ?? s
     }
 }
 
