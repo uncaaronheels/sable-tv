@@ -17,6 +17,8 @@ open SableOne.xcodeproj
 
 Choose an iPhone simulator or a connected iPhone, then Run.
 
+Regenerate the project after pulling changes (`xcodegen generate`). The NAS library is a dynamic framework and must be embedded in the app; a project generated before that setting will install and then quit immediately on a physical iPhone.
+
 The first launch can load the built-in demo streams. Add your own M3U or Xtream login from More → Playlists.
 
 ## Shield recordings

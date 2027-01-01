@@ -17,4 +17,4 @@ xcodegen generate
 open SableOne.xcodeproj
 ```
 
-See `ios/README.md` for playlist, NAS, and Shield pairing notes.
+Regenerate with `xcodegen generate` after pulling. See `ios/README.md` for playlist, NAS, and Shield pairing notes.

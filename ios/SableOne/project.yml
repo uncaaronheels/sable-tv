@@ -14,7 +14,7 @@ settings:
 packages:
   AMSMB2:
     url: https://github.com/amosavian/AMSMB2
-    from: 4.0.0
+    from: 4.0.3
 targets:
   SableOne:
     type: application
@@ -25,6 +25,13 @@ targets:
           - Info.plist
     dependencies:
       - package: AMSMB2
+        product: AMSMB2
+        # AMSMB2 is a dynamic framework. XcodeGen links Swift packages but does
+        # not copy them into the app unless embed is set. Without this, the
+        # iPhone build installs and then dies at launch with
+        # "Library not loaded: @rpath/AMSMB2.framework/AMSMB2".
+        embed: true
+        codeSign: true
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.aaron.sableone
