@@ -1,0 +1,32 @@
+# Sable One for iPhone
+
+Native iPhone app for Sable One 2.2.1. It plays live TV from a playlist you add, movies and shows from your NAS or Xtream library, sports listings, and Shield recorder pairing.
+
+This is a personal client for sources you already have. It does not search torrent indexes or resolve magnet links.
+
+## Open in Xcode
+
+On a Mac with Xcode 15 or later:
+
+```bash
+brew install xcodegen
+cd ios/SableOne
+xcodegen generate
+open SableOne.xcodeproj
+```
+
+Choose an iPhone simulator or a connected iPhone, then Run.
+
+The first launch can load the built-in demo streams. Add your own M3U or Xtream login from More → Playlists.
+
+## Shield recordings
+
+1. Pair the iPhone from the Shield: Settings → Recordings & Downloads → iPhone recorder pairing.
+2. Keep Tailscale connected on both devices.
+3. In the iPhone app, open More → Shield recorder and enter the Shield `100.x` address and the six-digit code.
+
+## Tests
+
+```bash
+xcodebuild test -scheme SableOne -destination 'platform=iOS Simulator,name=iPhone 16'
+```
