@@ -59,7 +59,7 @@ struct WelcomeView: View {
                 .frame(maxWidth: 280)
                 .padding(.horizontal, 36)
                 .accessibilityLabel("Sable One")
-            Text("Live TV, your library, and Shield recordings on iPhone.")
+            Text("Live TV guide, your library, and Shield recordings.")
                 .multilineTextAlignment(.center)
                 .foregroundStyle(SableTheme.muted)
                 .padding(.horizontal, 32)

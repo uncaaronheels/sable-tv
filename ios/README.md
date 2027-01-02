@@ -19,13 +19,16 @@ Choose an iPhone simulator or a connected iPhone, then Run.
 
 Regenerate the project after pulling changes (`xcodegen generate`). The NAS library is a dynamic framework and must be embedded in the app; a project generated before that setting will install and then quit immediately on a physical iPhone.
 
-The first launch can load the built-in demo streams. Add your own M3U or Xtream login from More → Playlists.
+The first launch can load the built-in demo streams. Live TV opens a guide: channels down the side, shows across the time row. Drag sideways for later shows, tap a show to watch it, or choose Record on Shield. The Shield does the recording, so the phone does not need to stay on.
+
+Add your own M3U or Xtream login from More → Playlists.
 
 ## Shield recordings
 
 1. Pair the iPhone from the Shield: Settings → Recordings & Downloads → iPhone recorder pairing.
 2. Keep Tailscale connected on both devices.
 3. In the iPhone app, open More → Shield recorder and enter the Shield `100.x` address and the six-digit code.
+4. In the guide, tap a show and choose Record on Shield. Confirm the Shield listing. The Shield schedules that broadcast.
 
 ## Tests
 

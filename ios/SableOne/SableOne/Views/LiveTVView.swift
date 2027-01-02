@@ -12,8 +12,18 @@ struct LiveTVView: View {
     private var filtered: [LiveChannel] {
         model.channels.filter { channel in
             let matchesGroup = group == nil || channel.group == group
-            let matchesQuery = query.isEmpty || channel.name.localizedCaseInsensitiveContains(query) || (model.nowPlaying(for: channel)?.title.localizedCaseInsensitiveContains(query) ?? false)
+            let matchesQuery = query.isEmpty
+                || channel.name.localizedCaseInsensitiveContains(query)
+                || model.programmes(for: channel).contains { $0.title.localizedCaseInsensitiveContains(query) }
             return matchesGroup && matchesQuery
+        }
+        .sorted { lhs, rhs in
+            switch (lhs.number, rhs.number) {
+            case let (left?, right?) where left != right:
+                return left < right
+            default:
+                return lhs.name.localizedCaseInsensitiveCompare(rhs.name) == .orderedAscending
+            }
         }
     }
 
@@ -21,7 +31,7 @@ struct LiveTVView: View {
         NavigationStack {
             VStack(spacing: 0) {
                 if model.loadingLive {
-                    ProgressView("Loading guide…").padding()
+                    ProgressView("Loading guide…").padding(.vertical, 6)
                 }
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack {
@@ -33,28 +43,10 @@ struct LiveTVView: View {
                     .padding(.horizontal)
                     .padding(.vertical, 8)
                 }
-                List(filtered) { channel in
-                    Button {
-                        model.play(channel: channel)
-                    } label: {
-                        ChannelRow(channel: channel)
-                    }
-                    .listRowBackground(Color.clear)
-                    .swipeActions {
-                        Button {
-                            model.toggleFavorite(FavoriteItem(id: channel.key, title: channel.name, kind: "channel", artwork: channel.logo))
-                        } label: {
-                            Label("Favorite", systemImage: "star")
-                        }
-                        .tint(.yellow)
-                    }
-                }
-                .listStyle(.plain)
-                .contentMargins(.bottom, 24, for: .scrollContent)
-                .refreshable { await model.refreshLive() }
+                TVGuideView(channels: filtered)
             }
             .background(SableBackground())
-            .navigationTitle("Live TV")
+            .navigationTitle("Guide")
             .searchable(text: $query, prompt: "Channel or show")
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -63,8 +55,10 @@ struct LiveTVView: View {
                     } label: {
                         Image(systemName: "arrow.clockwise")
                     }
+                    .accessibilityLabel("Refresh guide")
                 }
             }
+            .refreshable { await model.refreshLive() }
         }
     }
 
@@ -77,46 +71,5 @@ struct LiveTVView: View {
                 .background(selected ? SableTheme.accent : SableTheme.card, in: Capsule())
                 .foregroundStyle(selected ? Color.black : Color.white)
         }
-    }
-}
-
-struct ChannelRow: View {
-    @EnvironmentObject private var model: AppModel
-    let channel: LiveChannel
-
-    var body: some View {
-        let now = model.nowPlaying(for: channel)
-        let next = model.nextPlaying(for: channel)
-        HStack(spacing: 12) {
-            PosterArt(url: channel.logo, title: channel.name)
-            VStack(alignment: .leading, spacing: 4) {
-                HStack {
-                    if let number = channel.number {
-                        Text("\(number)").foregroundStyle(SableTheme.muted).font(.caption)
-                    }
-                    Text(channel.name).font(.headline).foregroundStyle(.white).lineLimit(1)
-                    if now != nil {
-                        Text("LIVE").font(.caption2.weight(.bold)).foregroundStyle(SableTheme.live)
-                    }
-                }
-                Text(now?.title ?? "No information")
-                    .font(.subheadline)
-                    .foregroundStyle(SableTheme.muted)
-                    .lineLimit(1)
-                if let now {
-                    ProgressView(value: now.progress())
-                        .tint(SableTheme.accent)
-                }
-                if let next {
-                    Text("Next: \(next.title)")
-                        .font(.caption)
-                        .foregroundStyle(SableTheme.muted)
-                        .lineLimit(1)
-                }
-            }
-            Spacer()
-            Image(systemName: "play.fill").foregroundStyle(SableTheme.accent)
-        }
-        .padding(.vertical, 4)
     }
 }

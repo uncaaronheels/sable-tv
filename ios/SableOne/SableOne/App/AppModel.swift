@@ -205,6 +205,31 @@ final class AppModel: ObservableObject {
         programmes(for: channel).first { $0.start > date }
     }
 
+    func shieldMatches(for channel: LiveChannel, programme: EpgProgramme?) async throws -> ShieldListingMatch.Choice {
+        guard let shield else {
+            throw ShieldError("Pair your Shield in More → Shield recorder. The Shield records the show; this phone only sends the request.")
+        }
+        let raw = (programme?.title ?? channel.name).trimmingCharacters(in: .whitespacesAndNewlines)
+        let query = String((raw.count >= 2 ? raw : channel.name).prefix(80))
+        var rows = try await ShieldRemote.search(pairing: shield, query: query)
+        var choice = ShieldListingMatch.choose(rows: rows, channel: channel.name, programme: programme)
+        if choice.primary == nil && choice.alternatives.isEmpty, programme != nil, TextNorm.normalize(channel.name) != TextNorm.normalize(query) {
+            let channelQuery = String(channel.name.prefix(80))
+            if channelQuery.count >= 2 {
+                rows += try await ShieldRemote.search(pairing: shield, query: channelQuery)
+                choice = ShieldListingMatch.choose(rows: rows, channel: channel.name, programme: programme)
+            }
+        }
+        return choice
+    }
+
+    func recordOnShield(_ row: ShieldSearchRow, extra: Bool, minutes: Int?) async throws -> String {
+        guard let shield else {
+            throw ShieldError("Pair your Shield in More → Shield recorder. The Shield records the show; this phone only sends the request.")
+        }
+        return try await ShieldRemote.record(pairing: shield, id: row.id, minutes: minutes, extra: extra)
+    }
+
     func play(channel: LiveChannel) {
         let index = channels.firstIndex(of: channel)
         player = PlayRequest(
@@ -346,11 +371,11 @@ enum DemoGuide {
     }
 
     static func programmes(now: Date) -> [EpgProgramme] {
-        let start = GuideTime.floorToHalfHour(now.addingTimeInterval(-1800))
+        let start = GuideLayout.windowStart(now: now)
         let titles = [
-            "demo.bipbop": ["Sable Demo Hour", "Coastal Weather", "Night Signal"],
-            "demo.mux": ["Big Buck Bunny", "Open Movie Desk", "Stream Lab"],
-            "demo.apple": ["Sample Reel", "Trailer Block", "Late Loop"],
+            "demo.bipbop": ["Sable Demo Hour", "Coastal Weather", "Night Signal", "Harbor Lights", "Late Edition", "Open Water", "Signal Check", "Dawn Report"],
+            "demo.mux": ["Big Buck Bunny", "Open Movie Desk", "Stream Lab", "Frame Test", "Color Bars", "Night Encode", "Sample Cut", "Morning Loop"],
+            "demo.apple": ["Sample Reel", "Trailer Block", "Late Loop", "City Lights", "Studio Hour", "After Dark", "Preview Reel", "First Light"],
         ]
         var out: [EpgProgramme] = []
         for (channel, names) in titles {

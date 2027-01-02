@@ -115,6 +115,36 @@ final class SableOneTests: XCTestCase {
         XCTAssertTrue(account.epgURL.hasPrefix("https://line.example.com:8080/xmltv.php?username=user"))
     }
 
+    func testGuideLayoutPlacesNowInsideTheOpeningHalfHour() {
+        let now = ISO8601DateFormatter().date(from: "2026-10-10T18:10:00Z")!
+        let start = GuideLayout.windowStart(now: now)
+        XCTAssertEqual(start, ISO8601DateFormatter().date(from: "2026-10-10T18:00:00Z"))
+        XCTAssertEqual(GuideLayout.x(now, windowStart: start), 10 * GuideLayout.pointsPerMinute, accuracy: 0.1)
+        XCTAssertEqual(GuideLayout.width(from: start, to: start.addingTimeInterval(1800)), 30 * GuideLayout.pointsPerMinute, accuracy: 0.1)
+    }
+
+    func testShieldMatchPrefersTheSameChannelAndTime() {
+        let start = Date(timeIntervalSince1970: 1_800_000_000)
+        let rows = [
+            ShieldSearchRow(id: "cbs", channel: "CBS", title: "NFL Football", detail: nil, start: start, end: start.addingTimeInterval(3600), replay: false),
+            ShieldSearchRow(id: "espn", channel: "ESPN", title: "NFL Football", detail: nil, start: start, end: start.addingTimeInterval(3600), replay: false),
+        ]
+        let programme = EpgProgramme(channelID: "espn", start: start, stop: start.addingTimeInterval(3600), title: "NFL Football", subtitle: nil, desc: nil, categories: [], season: nil, episode: nil, episodeLabel: nil, isNew: false, previouslyShown: false, icon: nil)
+        let choice = ShieldListingMatch.choose(rows: rows, channel: "ESPN HD", programme: programme, now: start)
+        XCTAssertEqual(choice.primary?.id, "espn")
+    }
+
+    func testShieldMatchIgnoresADifferentShow() {
+        let start = Date(timeIntervalSince1970: 1_800_000_000)
+        let rows = [
+            ShieldSearchRow(id: "other", channel: "ESPN", title: "SportsCenter", detail: nil, start: start, end: start.addingTimeInterval(1800), replay: false),
+        ]
+        let programme = EpgProgramme(channelID: "espn", start: start, stop: start.addingTimeInterval(3600), title: "NFL Football", subtitle: nil, desc: nil, categories: [], season: nil, episode: nil, episodeLabel: nil, isNew: false, previouslyShown: false, icon: nil)
+        let choice = ShieldListingMatch.choose(rows: rows, channel: "ESPN", programme: programme, now: start)
+        XCTAssertNil(choice.primary)
+        XCTAssertTrue(choice.alternatives.isEmpty)
+    }
+
     func testTitleCleaner() {
         func check(_ file: String, _ title: String, _ year: Int?, _ episode: String? = nil) {
             let result = TitleCleaner.clean(file)
