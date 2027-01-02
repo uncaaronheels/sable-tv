@@ -6,3 +6,11 @@ local.properties
 *.keystore
 .env*
 *.apk
+ios/**/xcuserdata/
+ios/**/DerivedData/
+ios/**/*.xcworkspace/xcuserdata/
+ios/**/.swiftpm/
+ios/**/Pods/
+*.ipa
+*.dSYM.zip
+*.dSYM

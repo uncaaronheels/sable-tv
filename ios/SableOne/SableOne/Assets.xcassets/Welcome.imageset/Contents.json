@@ -1,0 +1,12 @@
+{
+  "images" : [
+    {
+      "filename" : "sable_welcome.jpg",
+      "idiom" : "universal"
+    }
+  ],
+  "info" : {
+    "author" : "xcode",
+    "version" : 1
+  }
+}
