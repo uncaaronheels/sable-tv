@@ -223,6 +223,19 @@ final class AppModel: ObservableObject {
         return choice
     }
 
+    func shieldMatches(for game: ScoreboardGame, channel: LiveChannel, programme: EpgProgramme?) async throws -> ShieldListingMatch.Choice {
+        let listing = try await shieldMatches(for: channel, programme: programme)
+        if listing.primary != nil || !listing.alternatives.isEmpty { return listing }
+        guard let shield else {
+            throw ShieldError("Pair your Shield in More → Shield recorder. The Shield records the show; this phone only sends the request.")
+        }
+        let teams = [game.awayNick, game.homeNick, game.away, game.home].filter { $0.count >= 3 }
+        let query = String((teams.first ?? game.shortName).prefix(80))
+        guard query.count >= 2 else { return listing }
+        let rows = try await ShieldRemote.search(pairing: shield, query: query)
+        return ShieldListingMatch.chooseGame(rows: rows, channel: channel.name, programme: programme, teams: teams, start: game.start)
+    }
+
     func recordOnShield(_ row: ShieldSearchRow, extra: Bool, minutes: Int?) async throws -> String {
         guard let shield else {
             throw ShieldError("Pair your Shield in More → Shield recorder. The Shield records the show; this phone only sends the request.")

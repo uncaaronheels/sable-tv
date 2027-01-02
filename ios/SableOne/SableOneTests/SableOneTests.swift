@@ -145,6 +145,60 @@ final class SableOneTests: XCTestCase {
         XCTAssertTrue(choice.alternatives.isEmpty)
     }
 
+    func testSportsBroadcastPrefersTheLocalStation() {
+        let start = Date(timeIntervalSince1970: 1_800_000_000)
+        let game = ScoreboardGame(
+            id: "g1", league: .nfl, name: "Buffalo Bills at Miami Dolphins", shortName: "BUF @ MIA",
+            status: "Sun 1:00 PM", start: start, home: "Miami Dolphins", away: "Buffalo Bills",
+            homeScore: "", awayScore: "", isLive: false,
+            homeNick: "Dolphins", awayNick: "Bills", homeAbbr: "MIA", awayAbbr: "BUF",
+            homeShort: "Dolphins", awayShort: "Bills",
+            broadcasts: [GameBroadcast(name: "CBS", market: "national")]
+        )
+        let local = LiveChannel(key: "cbs2", playlistID: "p", name: "CBS 2", tvgID: nil, tvgName: nil, logo: nil, group: "Locals", number: 2, streamURL: "http://local", hlsURL: nil, userAgent: nil, referrer: nil, sortIndex: 0)
+        let national = LiveChannel(key: "cbs", playlistID: "p", name: "CBS", tvgID: nil, tvgName: nil, logo: nil, group: "Networks", number: 5, streamURL: "http://cbs", hlsURL: nil, userAgent: nil, referrer: nil, sortIndex: 1)
+        let other = LiveChannel(key: "espn", playlistID: "p", name: "ESPN", tvgID: nil, tvgName: nil, logo: nil, group: "Sports", number: 8, streamURL: "http://espn", hlsURL: nil, userAgent: nil, referrer: nil, sortIndex: 2)
+        let listing = EpgProgramme(channelID: "cbs", start: start, stop: start.addingTimeInterval(3 * 3600), title: "NFL Football", subtitle: "Bills at Dolphins", desc: nil, categories: ["Football"], season: nil, episode: nil, episodeLabel: nil, isNew: true, previouslyShown: false, icon: nil)
+        let otherListing = EpgProgramme(channelID: "espn", start: start, stop: start.addingTimeInterval(3600), title: "SportsCenter", subtitle: nil, desc: nil, categories: ["Sports"], season: nil, episode: nil, episodeLabel: nil, isNew: true, previouslyShown: false, icon: nil)
+        let found = SportsBroadcastMatch.find(
+            games: [game],
+            channels: [national, local, other],
+            programmes: ["cbs2": [listing], "cbs": [listing], "espn": [otherListing]]
+        )
+        XCTAssertEqual(found["g1"]?.map(\.channel.name), ["CBS 2", "CBS"])
+        XCTAssertEqual(found["g1"]?.first?.local, true)
+    }
+
+    func testSportsBroadcastIgnoresADifferentGameOnTheSameNetwork() {
+        let start = Date(timeIntervalSince1970: 1_800_000_000)
+        let bills = ScoreboardGame(
+            id: "bills", league: .nfl, name: "Buffalo Bills at Miami Dolphins", shortName: "BUF @ MIA",
+            status: "", start: start, home: "Miami Dolphins", away: "Buffalo Bills",
+            homeScore: "", awayScore: "", isLive: false,
+            homeNick: "Dolphins", awayNick: "Bills", homeAbbr: "MIA", awayAbbr: "BUF",
+            homeShort: "Dolphins", awayShort: "Bills",
+            broadcasts: [GameBroadcast(name: "CBS", market: "national")]
+        )
+        let jets = ScoreboardGame(
+            id: "jets", league: .nfl, name: "New York Jets at New England Patriots", shortName: "NYJ @ NE",
+            status: "", start: start, home: "New England Patriots", away: "New York Jets",
+            homeScore: "", awayScore: "", isLive: false,
+            homeNick: "Patriots", awayNick: "Jets", homeAbbr: "NE", awayAbbr: "NYJ",
+            homeShort: "Patriots", awayShort: "Jets",
+            broadcasts: [GameBroadcast(name: "CBS", market: "national")]
+        )
+        let cbs = LiveChannel(key: "cbs", playlistID: "p", name: "CBS", tvgID: nil, tvgName: nil, logo: nil, group: "Networks", number: 5, streamURL: "http://cbs", hlsURL: nil, userAgent: nil, referrer: nil, sortIndex: 0)
+        let listing = EpgProgramme(channelID: "cbs", start: start, stop: start.addingTimeInterval(3 * 3600), title: "NFL Football", subtitle: nil, desc: nil, categories: ["Football"], season: nil, episode: nil, episodeLabel: nil, isNew: true, previouslyShown: false, icon: nil)
+        let found = SportsBroadcastMatch.find(games: [bills, jets], channels: [cbs], programmes: ["cbs": [listing]])
+        XCTAssertEqual(found["bills"], [])
+        XCTAssertEqual(found["jets"], [])
+    }
+
+    func testScoreboardDateParsesESPNTimes() {
+        XCTAssertNotNil(SportsStore.parseDate("2027-01-01T01:15Z"))
+        XCTAssertNotNil(SportsStore.parseDate("2027-01-03T18:00Z"))
+    }
+
     func testTitleCleaner() {
         func check(_ file: String, _ title: String, _ year: Int?, _ episode: String? = nil) {
             let result = TitleCleaner.clean(file)

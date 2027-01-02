@@ -361,6 +361,16 @@ enum SportsLeague: String, CaseIterable, Identifiable, Codable {
     }
 }
 
+struct GameBroadcast: Hashable {
+    var name: String
+    var market: String
+
+    var isLocal: Bool {
+        let value = market.lowercased()
+        return value == "home" || value == "away"
+    }
+}
+
 struct ScoreboardGame: Identifiable, Hashable {
     var id: String
     var league: SportsLeague
@@ -373,6 +383,30 @@ struct ScoreboardGame: Identifiable, Hashable {
     var homeScore: String
     var awayScore: String
     var isLive: Bool
+    var finished: Bool = false
+    var homeNick: String = ""
+    var awayNick: String = ""
+    var homeAbbr: String = ""
+    var awayAbbr: String = ""
+    var homeShort: String = ""
+    var awayShort: String = ""
+    var broadcasts: [GameBroadcast] = []
+
+    var listedOn: String {
+        let names = broadcasts.map(\.name).filter { !$0.isEmpty }
+        var seen = Set<String>()
+        let unique = names.filter { seen.insert($0.lowercased()).inserted }
+        return unique.joined(separator: ", ")
+    }
+}
+
+struct FoundBroadcast: Identifiable, Hashable {
+    var channel: LiveChannel
+    var programme: EpgProgramme?
+    var local: Bool
+    var teamsNamed: Bool
+
+    var id: String { channel.key + "|" + (programme?.id ?? "live") }
 }
 
 struct ShieldJob: Identifiable, Hashable {

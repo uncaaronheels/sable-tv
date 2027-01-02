@@ -21,6 +21,8 @@ Regenerate the project after pulling changes (`xcodegen generate`). The NAS libr
 
 The first launch can load the built-in demo streams. Live TV opens a guide: channels down the side, shows across the time row. Drag sideways for later shows, tap a show to watch it, or choose Record on Shield. The Shield does the recording, so the phone does not need to stay on.
 
+Sports shows the games for the selected league. Each game is matched to a broadcast in your playlist guide, preferring a local station when one is carrying it. Tap a game to watch that channel or send the recording to the Shield.
+
 Add your own M3U or Xtream login from More → Playlists.
 
 ## Shield recordings
